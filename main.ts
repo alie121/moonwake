@@ -33,6 +33,7 @@ function main() {
     game_path_max_bytes: 1000,
   });
   writeFileSync(join(outDir, 'dossier.json'), dossier);
+  console.log('MOONWAKE handed in: ' + outDir + ' (game/ + screenshots/ + dossier.json)');
 }
 
 main();

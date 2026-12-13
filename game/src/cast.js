@@ -16,8 +16,10 @@ export function castTarget(rodTip, mx, my, rod, water) {
   const clamped = Math.min(dist, max);
   let x = rodTip.x + (dx / dist) * clamped;
   let y = rodTip.y + (dy / dist) * clamped;
-  x = Math.max(water.x + 30, Math.min(water.x + water.w - 30, x));
-  y = Math.max(water.y + 24, Math.min(water.y + water.h - 60, y));
+  // The float belongs on the lagoon surface, beyond the dock and clear of
+  // the ledger board; depth is read from the shadow and lure below it.
+  x = Math.max(water.castX || water.x + 30, Math.min(water.castRight || water.x + water.w - 30, x));
+  y = Math.max(water.y + 12, Math.min(water.y + 74, y));
   return { x, y, valid: clamped >= 60 };
 }
 

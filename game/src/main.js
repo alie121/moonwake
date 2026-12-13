@@ -17,28 +17,30 @@ import { drawSky } from './render/sky.js';
 import { drawWater } from './render/water.js';
 import { drawFish } from './render/fish.js';
 import { createFx, addTrauma, addHitStop, shakeOffset, burstSpray, burstGlow, addRipple, updateFx, drawParticles, drawLanternGlow, drawPiers, drawAngler } from './render/effects.js';
-import { drawTopBar, drawLedgerPanel, drawTensionGauge, drawStaminaArc, drawBehaviorHint, drawZoneTabs, drawModeHint, drawTitle, drawShop, drawDawn, panel } from './render/hud.js';
+import { drawTopBar, drawLedgerPanel, drawTensionGauge, drawStaminaArc, drawBehaviorHint, drawZoneTabs, drawModeHint, drawTitle, drawShop, drawDawn, SHOP_LAYOUT } from './render/hud.js';
 import { shotNumber, setupShot } from './shots.js';
 
 export const VIEW = {
   W: 1280,
   H: 720,
-  skyH: 150,
-  water: { x: 150, y: 150, w: 880, h: 490 },
-  pierL: { x: 0, y: 150, w: 150 },
-  pierR: { x: 1030, y: 150, w: 250 },
-  deck: { y: 640, h: 80 },
+  skyH: 300,
+  water: { x: 0, y: 300, w: 1280, h: 328, castX: 382, castRight: 1006 },
+  dock: { x: 0, y: 338, w: 366 },
+  ledger: { x: 1040, y: 78, w: 220, h: 402 },
+  pierL: { x: 0, y: 338, w: 366 },
+  pierR: { x: 1040, y: 78, w: 220 },
+  deck: { y: 628, h: 92 },
 };
 
 const DAY_LENGTH = 240; // seconds of fishing per night
-const ROD_BASE = { x: 170, y: 200 };
+const ROD_BASE = { x: 368, y: 184 };
 
 function makeStars(rng) {
   const stars = [];
-  for (let i = 0; i < 110; i++) {
+  for (let i = 0; i < 88; i++) {
     stars.push({
       x: rng() * 1280,
-      y: rng() * 140,
+      y: 68 + rng() * 202,
       size: rng() < 0.8 ? 2 : 3,
       a: 0.4 + rng() * 0.6,
       tw: 0.5 + rng(),
@@ -165,9 +167,10 @@ function startDuel() {
   state.duel = createDuel(fish, currentLine(state.shop).tolerance, weightKg);
   state.mode = 'duel';
   state.hookPoint = { x: state.bobber.x, y: state.bobber.y };
-  state.fishPos = { x: state.bobber.x, y: state.bobber.y - 8 };
+  state.fishPos = { x: state.bobber.x + 112, y: state.bobber.y + 28 };
   state.fishBreaking = true;
-  state.fishAngle = -0.3;
+  state.fishAngle = 0.3;
+  state.fishScale = 1;
   state.shadow = null;
   state.bite = null;
   audio.playHook();
@@ -197,7 +200,7 @@ function landFish() {
   addHitStop(state.fx, 0.08);
   addTrauma(state.fx, 0.5);
   burstSpray(state.fx, state.fishPos.x, state.fishPos.y, '#cfe8ff', 26, 260);
-  state.fx.pop = { text: '+' + price + ' coins', x: 1150, y: 300, t: 0, dur: 1.4 };
+  state.fx.pop = { text: '+' + price + ' coins', x: 1150, y: 340, t: 0, dur: 1.4 };
 }
 
 function loseFish(reason) {
@@ -283,34 +286,25 @@ function handlePress(x, y) {
 }
 
 function handleShopClick(x, y) {
-  // Layout mirrors render/hud.js drawShop exactly.
-  const sx = 90;
-  const sy = 96;
-  const sw = VIEW.W - 180;
-  const cw = (sw - 56 - 2 * 24) / 3;
-  let cx = sx + 28;
   const cols = [
     { kind: 'rod', list: state.shop.rods },
     { kind: 'line', list: state.shop.lines },
     { kind: 'lure', list: state.shop.lures },
   ];
-  for (const col of cols) {
-    let iy = sy + 136;
-    for (let i = 0; i < col.list.length; i++) {
-      if (x >= cx && x <= cx + cw && y >= iy && y <= iy + 70) {
-        const result = buyItem(state.shop, col.kind, i, state.gold);
-        if (result === 'bought') {
-          state.gold -= col.list[i].price;
-          audio.playCoin();
-        } else if (result === 'too-poor') {
-          setMessage('Not enough coins yet — the ledger says keep fishing.');
-        }
-        return;
+  cols.forEach((col, ci) => {
+    const cx = SHOP_LAYOUT.columnsX[ci];
+    col.list.forEach((item, i) => {
+      const iy = SHOP_LAYOUT.itemsY + i * (SHOP_LAYOUT.cardH + SHOP_LAYOUT.gap);
+      if (x < cx || x > cx + SHOP_LAYOUT.cardW || y < iy || y > iy + SHOP_LAYOUT.cardH) return;
+      const result = buyItem(state.shop, col.kind, i, state.gold);
+      if (result === 'bought') {
+        state.gold -= item.price;
+        audio.playCoin();
+      } else if (result === 'too-poor') {
+        setMessage('Not enough coins yet — the ledger says keep fishing.');
       }
-      iy += 80;
-    }
-    cx += cw + 24;
-  }
+    });
+  });
 }
 
 // ---- update ---------------------------------------------------------------
@@ -332,11 +326,10 @@ function step(dt) {
   }
 
   // Rod tip follows the rod angle (mouse height) in a duel.
-  state.rodHigh = Math.max(0, Math.min(1, (480 - input.mouseY) / 320));
-  state.rodTip = {
-    x: ROD_BASE.x + (state.mode === 'duel' ? state.rodHigh * 24 : 0),
-    y: ROD_BASE.y - (state.mode === 'duel' ? state.rodHigh * 70 : 0),
-  };
+  state.rodHigh = Math.max(0, Math.min(1, (500 - input.mouseY) / 340));
+  state.rodTip = state.mode === 'duel'
+    ? { x: 340 + state.rodHigh * 48, y: 220 - state.rodHigh * 94 }
+    : { ...ROD_BASE };
 
   if (state.mode === 'fish') {
     if (state.cast) {
@@ -362,7 +355,7 @@ function step(dt) {
       if (state.shadow.phase === 'circle' && state.shadow.phaseT > circleDuration(state.shadow.species)) {
         state.bite = createBite(state.shadow.species.behavior);
         state.hint = BEHAVIOR_HINTS[state.shadow.species.behavior];
-        state.hintPos = { x: state.bobber.x, y: state.bobber.y + 90 };
+        state.hintPos = { x: state.bobber.x, y: 500 };
       }
     } else if (state.bite) {
       const ev = updateBite(state.bite, dt);
@@ -392,13 +385,13 @@ function step(dt) {
       const t = Math.min(1, state.landedT / 1.1);
       const sx = state.hookPoint.x;
       const sy = state.hookPoint.y;
-      const ex = 560;
-      const ey = 656;
+      const ex = 430;
+      const ey = 356;
       state.fishPos = {
         x: sx + (ex - sx) * t,
         y: sy + (ey - sy) * t - Math.sin(t * Math.PI) * 130,
       };
-      state.fishAngle = -0.5 + t * 0.9;
+      state.fishAngle = 0.34 - t * 0.28;
       state.fishScale = 1 - 0.15 * Math.sin(Math.min(1, t * 1.4) * Math.PI);
       if (t >= 1) {
         state.duel = null;
@@ -414,10 +407,10 @@ function step(dt) {
     // Fish position: pulled toward and away from the rod by its runs.
     const pull = d.pull;
     state.fishPos = {
-      x: state.hookPoint.x + Math.sin(d.time * 2.1) * 60 * pull,
-      y: state.hookPoint.y - 14 - (pull > 0.55 ? 16 : 0) - (1 - d.stamina / 100) * 10,
+      x: state.hookPoint.x + 112 + Math.sin(d.time * 2.1) * 42 * pull,
+      y: state.hookPoint.y + 34 - (pull > 0.55 ? 30 : 0) - (1 - d.stamina / 100) * 12,
     };
-    state.fishAngle = -0.35 + Math.sin(d.time * 3.1) * 0.18 * pull;
+    state.fishAngle = 0.3 + Math.sin(d.time * 3.1) * 0.1 * pull;
     state.fishBreaking = d.stamina < 70 || pull > 0.5;
     if (state.fishBreaking && Math.random() < dt * 6) {
       burstSpray(state.fx, state.fishPos.x, state.fishPos.y + 6, '#cfe8ff', 2, 120);
@@ -447,30 +440,75 @@ function step(dt) {
 
 // ---- render ---------------------------------------------------------------
 
+// Foreground display scale: species keep their relative sizes, but even a
+// small fish is an actor in the frame rather than a specimen icon.
+function fishDisplayLength(fish) {
+  return Math.max(238, Math.min(462, 202 + fish.size * 0.86));
+}
+
+function fishRenderScale(fish) {
+  return fishDisplayLength(fish) * (state.fishScale || 1) / fish.size;
+}
+
+function fishMouth() {
+  const len = fishDisplayLength(state.duel.fish) * (state.fishScale || 1);
+  const d = len * 0.5;
+  return {
+    x: state.fishPos.x - Math.cos(state.fishAngle) * d,
+    y: state.fishPos.y - Math.sin(state.fishAngle) * d + len * 0.035,
+  };
+}
+
 function drawLine() {
   let target = null;
-  let tensionFrac = 0.15;
+  let tensionFrac = 0.12;
   if (state.mode === 'duel' && state.duel && state.fishPos) {
-    target = state.fishPos;
+    target = fishMouth();
     tensionFrac = Math.max(0, Math.min(1, state.duel.tension / state.duel.tolerance));
   } else if (state.bobber) {
-    target = state.bobber;
-    tensionFrac = 0.1;
+    target = { x: state.bobber.x, y: state.bobber.y - 28 };
   } else if (state.cast) {
     target = castPoint(state.cast, state.cast.t);
-    tensionFrac = 0.1;
   }
   if (!target) return;
   const tip = state.rodTip;
-  const sag = (1 - tensionFrac) * 46 + 6;
+  const sag = (1 - tensionFrac) * 52 + 4;
   const mx = (tip.x + target.x) / 2;
   const my = (tip.y + target.y) / 2 + sag;
-  ctx.strokeStyle = tensionFrac > 0.5 ? tensionColor({ tension: tensionFrac * 100, tolerance: 100 }) : 'rgba(240, 240, 230, 0.9)';
-  ctx.lineWidth = tensionFrac > 0.6 ? 3.5 : 2;
+  ctx.lineCap = 'round';
+  // Dark underlay keeps the pale line readable against moon and spray.
+  ctx.strokeStyle = 'rgba(3, 12, 24, 0.42)';
+  ctx.lineWidth = tensionFrac > 0.55 ? 6 : 4.5;
   ctx.beginPath();
   ctx.moveTo(tip.x, tip.y);
   ctx.quadraticCurveTo(mx, my, target.x, target.y);
   ctx.stroke();
+  ctx.strokeStyle = tensionFrac > 0.5
+    ? tensionColor({ tension: tensionFrac * 100, tolerance: 100 })
+    : 'rgba(248, 250, 242, 0.96)';
+  ctx.lineWidth = tensionFrac > 0.55 ? 3.6 : 2.6;
+  ctx.beginPath();
+  ctx.moveTo(tip.x, tip.y);
+  ctx.quadraticCurveTo(mx, my, target.x, target.y);
+  ctx.stroke();
+}
+
+function drawShotParticles() {
+  ctx.lineCap = 'round';
+  for (const p of state.shotParticles) {
+    ctx.globalAlpha = p.alpha;
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = Math.max(1.8, p.size * 0.62);
+    ctx.beginPath();
+    ctx.moveTo(p.x - (p.vx || 0) * 0.055, p.y - (p.vy || 0) * 0.055);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
 }
 
 function render() {
@@ -479,39 +517,52 @@ function render() {
   ctx.save();
   ctx.translate(off.x, off.y);
 
-  drawSky(ctx, e, VIEW, state.time);
-  drawLanternGlow(ctx, VIEW, state.time, 1);
+  // The shop is its own place in the scene: lagoon behind, stall in front,
+  // and no ledger or duel instruments ghosting through it.
+  if (state.mode === 'shop') {
+    drawSky(ctx, e, VIEW, state.time);
+    drawWater(ctx, e, VIEW, state.time, { ripples: [], shadow: null, bobber: null });
+    drawShop(ctx, VIEW, state.shop, state.gold);
+    ctx.restore();
+    return;
+  }
 
-  // Water + what is in it.
+  drawSky(ctx, e, VIEW, state.time);
   const fxView = {
     ripples: state.frozen && state.shotRipples
       ? state.shotRipples.map((r) => ({ x: r.x, y: r.y, radius: r.radius, life: 0.55, maxLife: 1.1 }))
       : state.fx.ripples,
-    shadow: state.shadow ? { x: state.shadow.x, y: state.shadow.y, size: state.shadow.species.size } : null,
+    shadow: state.shadow ? {
+      x: state.shadow.x,
+      y: state.shadow.y,
+      size: state.shadow.species.size,
+      species: state.shadow.species,
+      facing: state.bobber && state.bobber.x < state.shadow.x ? -1 : 1,
+    } : null,
     bobber: state.bobber,
   };
   drawWater(ctx, e, VIEW, state.time, fxView);
   drawPiers(ctx, VIEW, e);
+  drawLanternGlow(ctx, VIEW, state.time, 1);
   drawAngler(ctx, VIEW, state.rodTip, state.rodHigh);
 
-  // Cast lure in flight.
   if (state.cast) {
     const p = castPoint(state.cast, state.cast.t);
     ctx.fillStyle = '#ffd27a';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y, 11, 6, -0.4, 0, Math.PI * 2);
     ctx.fill();
   }
 
   drawLine();
 
-  // The fish, when it breaks the surface or lands.
   if ((state.mode === 'duel' || state.landedArc) && state.duel && state.fishPos) {
     const d = state.duel;
-    const scale = (state.fishScale || 1) * (d.fish.legendary ? 0.9 : 1);
     if (state.fishBreaking || d.landed) {
-      drawFish(ctx, d.fish, state.fishPos.x, state.fishPos.y, scale, state.fishAngle, {
+      drawFish(ctx, d.fish, state.fishPos.x, state.fishPos.y, fishRenderScale(d.fish), state.fishAngle, {
         breaking: state.fishBreaking,
+        surfaceY: VIEW.water.y - state.fishPos.y,
+        facing: -1,
         glow: d.fish.family === 'Lanternfish' || d.fish.family === 'Deep Angler',
         glowDots: d.fish.family === 'Lanternfish',
         glowEye: d.fish.family === 'Deep Angler',
@@ -519,34 +570,35 @@ function render() {
       });
     }
   }
-  // Frozen shot particles (deterministic) or live ones.
-  if (state.frozen && state.shotParticles) {
-    for (const p of state.shotParticles) {
-      ctx.globalAlpha = p.alpha;
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  } else {
-    drawParticles(ctx, state.fx);
+  if (state.frozen && state.shotParticles) drawShotParticles();
+  else drawParticles(ctx, state.fx);
+
+  drawTopBar(ctx, VIEW, e);
+  if (state.mode === 'title') {
+    drawTitle(ctx, VIEW, e);
+    ctx.restore();
+    return;
+  }
+  if (state.mode === 'dawn' && state.dawnSummary) {
+    drawDawn(ctx, VIEW, state.dawnSummary);
+    ctx.restore();
+    return;
   }
 
-  // HUD: top bar, ledger, gauges — all on sky or wood.
-  drawTopBar(ctx, VIEW, e);
   drawLedgerPanel(ctx, VIEW, state.ledger, dayTotal(state.ledger), state.ledgerHighlight);
   if (state.mode === 'duel' && state.duel) {
     drawTensionGauge(ctx, VIEW, state.duel);
     if (state.fishPos) {
-      drawStaminaArc(ctx, state.fishPos.x, state.fishPos.y, state.duel.fish.size * (state.fishScale || 1), state.duel.stamina / 100, state.duel.fish.name);
+      drawStaminaArc(ctx, state.fishPos.x, state.fishPos.y,
+        fishDisplayLength(state.duel.fish) * (state.fishScale || 1),
+        state.duel.stamina / 100, state.duel.fish.name);
     }
   }
   if ((state.mode === 'fish' || state.mode === 'duel') && !state.dawnStrip) {
     drawZoneTabs(ctx, VIEW, state.zone, state.tideBand);
     const hints = {
-      fish: state.bobber ? 'Waiting… watch the shadow and the bobber. Space / click to hook on the deep dip.' : 'Click the water to cast. Your rod reaches ' + currentRod(state.shop).range + 'px.',
-      duel: 'Hold mouse to reel · raise the rod to tire it, lower it when it runs. Don’t let the line snap.',
+      fish: state.bobber ? 'Watch the shadow and bobber · hook on the deep dip' : 'Click the water to cast · rod range ' + currentRod(state.shop).range + ' px',
+      duel: 'Hold mouse to reel · raise the rod to tire it, lower it when it runs',
     };
     drawModeHint(ctx, VIEW, hints[state.mode] || '');
   }
@@ -556,30 +608,39 @@ function render() {
   if (state.fx.pop) {
     const p = state.fx.pop;
     ctx.globalAlpha = Math.max(0, 1 - p.t / p.dur);
-    ctx.font = '800 26px Georgia, serif';
+    ctx.font = '800 27px Georgia, serif';
     ctx.fillStyle = '#ffd27a';
     ctx.textAlign = 'center';
     ctx.fillText(p.text, p.x, p.y - p.t * 30);
     ctx.globalAlpha = 1;
   }
   if (state.message && state.messageT > 0 && !state.frozen) {
-    ctx.font = '700 16px Georgia, serif';
+    ctx.font = '700 17px Georgia, serif';
+    const w = Math.min(700, ctx.measureText(state.message).width + 36);
+    ctx.fillStyle = 'rgba(6,16,32,0.88)';
+    ctx.beginPath();
+    ctx.roundRect(640 - w / 2, 584, w, 36, 9);
+    ctx.fill();
     ctx.fillStyle = '#ffe9a8';
     ctx.textAlign = 'center';
-    ctx.fillText(state.message, VIEW.W / 2, VIEW.deck.y + 72);
+    ctx.fillText(state.message, 640, 608);
   }
   if (state.dawnStrip) {
-    ctx.fillStyle = 'rgba(8, 16, 34, 0.9)';
-    ctx.fillRect(150, VIEW.deck.y, 880, VIEW.deck.h);
-    ctx.font = '800 22px Georgia, serif';
-    ctx.fillStyle = '#ffd27a';
+    ctx.fillStyle = 'rgba(6, 16, 32, 0.94)';
+    ctx.beginPath();
+    ctx.roundRect(348, 638, 680, 72, 10);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,210,122,0.66)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
     ctx.textAlign = 'center';
-    ctx.fillText('DAWN APPROACHES — day total ' + dayTotal(state.ledger) + ' coins · ' + state.ledger.catches.length + ' caught · a legend landed', 590, VIEW.deck.y + 48);
+    ctx.fillStyle = '#ffd27a';
+    ctx.font = '800 23px Georgia, serif';
+    ctx.fillText('DAWN APPROACHES — A LEGEND LANDED', 688, 668);
+    ctx.fillStyle = '#cfe4f2';
+    ctx.font = '700 17px Georgia, serif';
+    ctx.fillText(dayTotal(state.ledger) + ' coins · ' + state.ledger.catches.length + ' caught · ' + state.ledger.seenIds.length + ' / 28 species', 688, 696);
   }
-
-  if (state.mode === 'title') drawTitle(ctx, VIEW, e);
-  if (state.mode === 'shop') drawShop(ctx, VIEW, state.shop, state.gold);
-  if (state.mode === 'dawn' && state.dawnSummary) drawDawn(ctx, VIEW, state.dawnSummary);
 
   ctx.restore();
 }

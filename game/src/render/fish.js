@@ -8,27 +8,40 @@ export function drawFish(ctx, species, x, y, scale, angle, opts) {
   ctx.save();
   ctx.translate(x, y);
   const L = size; // body length
-  const H = size * 0.34; // body height
+  // Shape-specific depth: carp are deep, whales and torpedoes stay long.
+  const depth = { eel: 0.18, flat: 0.36, round: 0.25, whale: 0.21, angler: 0.29 }[species.shape] || 0.23;
+  const H = size * depth;
 
-  // Breaking the surface: dark water shadow + foam ring under the fish,
-  // drawn unrotated so it stays flat on the water while the fish tilts.
+  // Breaking the surface: shadow, foam collar and expanding rings stay on
+  // the real waterline while the animal tilts through it.
   if (o.breaking) {
-    ctx.fillStyle = 'rgba(2, 10, 18, 0.45)';
+    const sy = Number.isFinite(o.surfaceY) ? o.surfaceY : H * 0.55;
+    ctx.fillStyle = 'rgba(2, 12, 22, 0.42)';
     ctx.beginPath();
-    ctx.ellipse(0, H * 0.55, L * 0.55, H * 0.28, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, sy + 12, L * 0.52, Math.max(12, H * 0.2), 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(230, 245, 255, 0.75)';
-    ctx.lineWidth = 3;
+    ctx.fillStyle = 'rgba(238, 250, 255, 0.88)';
+    for (let i = 0; i < 13; i++) {
+      const t = i / 12;
+      const px = (t - 0.5) * L * 0.92;
+      const py = sy + Math.sin(t * Math.PI * 3.2) * 5 + (i % 2) * 5;
+      ctx.beginPath();
+      ctx.ellipse(px, py, L * (0.055 + (i % 3) * 0.012), 6 + (i % 2) * 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(230, 248, 255, 0.72)';
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.ellipse(0, H * 0.5, L * 0.62, H * 0.3, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, sy + 8, L * 0.6, Math.max(13, H * 0.18), 0, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(230, 245, 255, 0.35)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(230, 248, 255, 0.34)';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.ellipse(0, H * 0.55, L * 0.78, H * 0.42, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, sy + 13, L * 0.78, Math.max(18, H * 0.26), 0, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.rotate(angle || 0);
+  if (o.facing && o.facing < 0) ctx.scale(-1, 1);
   if (o.glow) {
     const glow = ctx.createRadialGradient(0, 0, size * 0.2, 0, 0, size * 1.1);
     glow.addColorStop(0, hexA(c[0], 0.35));
@@ -86,8 +99,8 @@ function drawScales(ctx, L, H, alpha) {
   ctx.clip();
   ctx.strokeStyle = 'rgba(0, 0, 0, ' + alpha + ')';
   ctx.lineWidth = 1;
-  const stepX = L * 0.12;
-  const stepY = H * 0.3;
+  const stepX = L * 0.17;
+  const stepY = H * 0.44;
   const rad = L * 0.06;
   for (let row = 0, y = -H * 0.42; y < H * 0.5; y += stepY, row++) {
     for (let x = -L * 0.44 + (row % 2 ? stepX / 2 : 0); x < L * 0.42; x += stepX) {
@@ -142,10 +155,7 @@ function drawFinRays(ctx, bx, by, ex, ey, n, color) {
 
 // Wet sheen: a soft pale highlight along the back where moonlight catches it.
 function drawSheen(ctx, L, H) {
-  const g = ctx.createLinearGradient(0, -H * 0.55, 0, -H * 0.05);
-  g.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
-  g.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = g;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
   ctx.beginPath();
   ctx.ellipse(0, -H * 0.28, L * 0.4, H * 0.26, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -157,7 +167,8 @@ function drawMarkings(ctx, species, L, H, o) {
   if (!species || !species.id || species.shape === 'eel') return;
   let h = 0;
   for (let i = 0; i < species.id.length; i++) h = (h * 31 + species.id.charCodeAt(i)) % 997;
-  ctx.fillStyle = hexA(species.colors[2], 0.3);
+  if (species.shape === 'whale') return;
+  ctx.fillStyle = hexA(species.colors[2], 0.2);
   if (h % 2 === 0) {
     // Spots down the flank.
     for (let i = 0; i < 4; i++) {
@@ -171,61 +182,67 @@ function drawMarkings(ctx, species, L, H, o) {
     // Short vertical bars across the back.
     for (let i = 0; i < 3; i++) {
       const px = -L * 0.18 + i * L * 0.18;
-      ctx.fillRect(px, -H * 0.5, L * 0.045, H * 0.55);
+      ctx.beginPath();
+      ctx.ellipse(px, -H * 0.18, L * 0.032, H * 0.34, 0.18, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 }
 
 function drawTorpedo(ctx, c, L, H, o) {
-  // Tail fin, with rays fanning to a translucent edge.
-  ctx.fillStyle = c[2];
+  // Forked tail and swept dorsal fin: speed is in the silhouette.
+  ctx.fillStyle = hexA(c[2], 0.94);
   ctx.beginPath();
-  ctx.moveTo(-L * 0.42, 0);
-  ctx.lineTo(-L * 0.68, -H * 0.85);
-  ctx.lineTo(-L * 0.68, H * 0.85);
+  ctx.moveTo(-L * 0.4, 0);
+  ctx.lineTo(-L * 0.64, -H * 0.86);
+  ctx.quadraticCurveTo(-L * 0.55, 0, -L * 0.64, H * 0.86);
   ctx.closePath();
   ctx.fill();
-  drawFinRays(ctx, -L * 0.44, 0, -L * 0.68, -H * 0.8, 4);
-  drawFinRays(ctx, -L * 0.44, 0, -L * 0.68, H * 0.8, 4);
-  ctx.fillStyle = hexA(c[2], 0.35);
+  drawFinRays(ctx, -L * 0.42, 0, -L * 0.64, -H * 0.8, 5, 'rgba(255,255,255,0.3)');
+  drawFinRays(ctx, -L * 0.42, 0, -L * 0.64, H * 0.8, 5, 'rgba(255,255,255,0.3)');
   ctx.beginPath();
-  ctx.moveTo(-L * 0.6, -H * 0.7);
-  ctx.lineTo(-L * 0.68, -H * 0.85);
-  ctx.lineTo(-L * 0.68, H * 0.85);
-  ctx.lineTo(-L * 0.6, H * 0.7);
+  ctx.moveTo(-L * 0.12, -H * 0.42);
+  ctx.quadraticCurveTo(L * 0.02, -H * 1.02, L * 0.2, -H * 0.78);
+  ctx.quadraticCurveTo(L * 0.14, -H * 0.46, L * 0.04, -H * 0.42);
   ctx.closePath();
   ctx.fill();
-  // Dorsal fin, with rays.
-  ctx.fillStyle = c[2];
+
+  ctx.fillStyle = bodyGrad(ctx, c, -H * 0.58, H * 0.58);
   ctx.beginPath();
-  ctx.moveTo(-L * 0.05, -H * 0.42);
-  ctx.lineTo(L * 0.12, -H * 1.05);
-  ctx.lineTo(L * 0.3, -H * 0.42);
-  ctx.closePath();
-  ctx.fill();
-  drawFinRays(ctx, L * 0.12, -H * 0.45, L * 0.12, -H * 1.0, 4);
-  // Body: countershaded gradient, scales, lateral line, gill.
-  ctx.fillStyle = bodyGrad(ctx, c, -H * 0.55, H * 0.55);
-  ctx.beginPath();
-  ctx.ellipse(0, 0, L * 0.48, H * 0.55, 0, 0, Math.PI * 2);
+  ctx.moveTo(-L * 0.48, 0);
+  ctx.bezierCurveTo(-L * 0.28, -H * 0.58, L * 0.12, -H * 0.62, L * 0.36, -H * 0.34);
+  ctx.quadraticCurveTo(L * 0.54, -H * 0.12, L * 0.54, 0);
+  ctx.quadraticCurveTo(L * 0.5, H * 0.22, L * 0.3, H * 0.42);
+  ctx.bezierCurveTo(L * 0.02, H * 0.64, -L * 0.3, H * 0.5, -L * 0.48, 0);
   ctx.fill();
   drawScales(ctx, L, H, 0.12);
   drawLateralLine(ctx, L, H);
   drawGill(ctx, L, H);
-  // Pectoral fin, tucked low, translucent at the tip.
-  ctx.fillStyle = hexA(c[2], 0.85);
+
+  ctx.fillStyle = hexA(c[2], 0.86);
   ctx.beginPath();
-  ctx.moveTo(L * 0.02, H * 0.28);
-  ctx.lineTo(L * 0.2, H * 0.85);
-  ctx.lineTo(L * 0.3, H * 0.3);
+  ctx.moveTo(L * 0.08, H * 0.26);
+  ctx.quadraticCurveTo(L * 0.14, H * 0.88, L * 0.28, H * 0.86);
+  ctx.quadraticCurveTo(L * 0.26, H * 0.42, L * 0.2, H * 0.2);
   ctx.closePath();
   ctx.fill();
-  // Stripe for bass-like species.
   if (o.stripe) {
-    ctx.fillStyle = hexA(c[2], 0.75);
-    ctx.fillRect(-L * 0.1, -H * 0.5, L * 0.06, H);
+    ctx.fillStyle = hexA(c[2], 0.62);
+    ctx.beginPath();
+    ctx.moveTo(-L * 0.08, -H * 0.52);
+    ctx.quadraticCurveTo(0, 0, -L * 0.08, H * 0.52);
+    ctx.lineTo(L * 0.015, H * 0.52);
+    ctx.quadraticCurveTo(L * 0.08, 0, L * 0.015, -H * 0.52);
+    ctx.closePath();
+    ctx.fill();
   }
-  drawEye(ctx, L * 0.32, -H * 0.14, o, L);
+  ctx.strokeStyle = 'rgba(0,0,0,0.48)';
+  ctx.lineWidth = Math.max(2, L * 0.007);
+  ctx.beginPath();
+  ctx.moveTo(L * 0.45, H * 0.08);
+  ctx.quadraticCurveTo(L * 0.54, H * 0.12, L * 0.52, H * 0.2);
+  ctx.stroke();
+  drawEye(ctx, L * 0.38, -H * 0.16, o, L);
   drawGlowDots(ctx, c, L, H, o);
 }
 
@@ -272,40 +289,69 @@ function drawEel(ctx, c, L, H, o) {
 }
 
 function drawRound(ctx, c, L, H, o) {
-  // Tail fin with rays.
-  ctx.fillStyle = c[2];
+  // Moon carp are deep-bodied, not round: a long back, blunt head, narrow
+  // wrist and a broad forked tail keep the koi unmistakable in a leap.
+  ctx.fillStyle = hexA(c[2], 0.92);
   ctx.beginPath();
-  ctx.moveTo(-L * 0.3, 0);
-  ctx.lineTo(-L * 0.55, -H * 0.8);
-  ctx.lineTo(-L * 0.55, H * 0.8);
+  ctx.moveTo(-L * 0.38, 0);
+  ctx.lineTo(-L * 0.62, -H * 0.82);
+  ctx.quadraticCurveTo(-L * 0.52, 0, -L * 0.62, H * 0.82);
   ctx.closePath();
   ctx.fill();
-  drawFinRays(ctx, -L * 0.32, 0, -L * 0.55, -H * 0.75, 4);
-  drawFinRays(ctx, -L * 0.32, 0, -L * 0.55, H * 0.75, 4);
-  // Deep round body: countershaded, scaled, gilled.
-  ctx.fillStyle = bodyGrad(ctx, c, -H * 0.85, H * 0.85);
+  drawFinRays(ctx, -L * 0.4, 0, -L * 0.62, -H * 0.76, 5, 'rgba(255,220,180,0.38)');
+  drawFinRays(ctx, -L * 0.4, 0, -L * 0.62, H * 0.76, 5, 'rgba(255,220,180,0.38)');
+
+  // Long dorsal fin follows the back instead of sitting on top like a sail.
+  ctx.fillStyle = hexA(c[2], 0.88);
   ctx.beginPath();
-  ctx.ellipse(0, 0, L * 0.42, H * 0.85, 0, 0, Math.PI * 2);
-  ctx.fill();
-  drawScales(ctx, L * 0.85, H, 0.1);
-  drawGill(ctx, L * 0.85, H);
-  // Dorsal fin with rays.
-  ctx.fillStyle = c[2];
-  ctx.beginPath();
-  ctx.moveTo(-L * 0.05, -H * 0.8);
-  ctx.lineTo(L * 0.1, -H * 1.25);
-  ctx.lineTo(L * 0.24, -H * 0.8);
+  ctx.moveTo(-L * 0.24, -H * 0.48);
+  ctx.quadraticCurveTo(-L * 0.02, -H * 0.92, L * 0.18, -H * 0.72);
+  ctx.quadraticCurveTo(L * 0.08, -H * 0.5, -L * 0.02, -H * 0.46);
   ctx.closePath();
   ctx.fill();
-  drawFinRays(ctx, L * 0.1, -H * 0.82, L * 0.1, -H * 1.2, 4);
-  // Mouth line.
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.4)';
-  ctx.lineWidth = 1.6;
+  drawFinRays(ctx, -L * 0.02, -H * 0.5, L * 0.08, -H * 0.82, 5, 'rgba(255,220,180,0.34)');
+
+  ctx.fillStyle = bodyGrad(ctx, c, -H * 0.68, H * 0.68);
   ctx.beginPath();
-  ctx.moveTo(L * 0.38, -H * 0.18);
-  ctx.quadraticCurveTo(L * 0.46, -H * 0.08, L * 0.4, H * 0.02);
+  ctx.moveTo(-L * 0.46, 0);
+  ctx.bezierCurveTo(-L * 0.34, -H * 0.58, -L * 0.02, -H * 0.72, L * 0.24, -H * 0.58);
+  ctx.bezierCurveTo(L * 0.42, -H * 0.46, L * 0.52, -H * 0.2, L * 0.52, 0);
+  ctx.bezierCurveTo(L * 0.52, H * 0.24, L * 0.4, H * 0.5, L * 0.2, H * 0.62);
+  ctx.bezierCurveTo(-L * 0.05, H * 0.74, -L * 0.34, H * 0.5, -L * 0.46, 0);
+  ctx.fill();
+  drawScales(ctx, L, H * 1.12, 0.13);
+  drawLateralLine(ctx, L, H);
+  drawGill(ctx, L, H * 1.08);
+
+  // Pectoral and pelvic fins, translucent enough to feel wet.
+  ctx.fillStyle = hexA(c[2], 0.82);
+  ctx.beginPath();
+  ctx.moveTo(L * 0.1, H * 0.3);
+  ctx.quadraticCurveTo(L * 0.16, H * 0.92, L * 0.3, H * 0.9);
+  ctx.quadraticCurveTo(L * 0.28, H * 0.48, L * 0.22, H * 0.24);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.12, H * 0.52);
+  ctx.lineTo(-L * 0.02, H * 0.92);
+  ctx.lineTo(L * 0.08, H * 0.52);
+  ctx.closePath();
+  ctx.fill();
+
+  // Small downturned mouth and carp barbels at the hook point.
+  ctx.strokeStyle = 'rgba(55, 24, 8, 0.72)';
+  ctx.lineWidth = Math.max(2, L * 0.008);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(L * 0.44, H * 0.12);
+  ctx.quadraticCurveTo(L * 0.52, H * 0.16, L * 0.5, H * 0.26);
   ctx.stroke();
-  drawEye(ctx, L * 0.24, -H * 0.3, o, L);
+  ctx.lineWidth = Math.max(1.6, L * 0.006);
+  ctx.beginPath();
+  ctx.moveTo(L * 0.49, H * 0.2);
+  ctx.quadraticCurveTo(L * 0.58, H * 0.3, L * 0.55, H * 0.42);
+  ctx.stroke();
+  drawEye(ctx, L * 0.36, -H * 0.2, o, L);
   drawGlowDots(ctx, c, L, H, o);
 }
 
@@ -400,56 +446,74 @@ function drawAngler(ctx, c, L, H, o) {
 }
 
 function drawWhale(ctx, c, L, H, o) {
-  // Tail fluke with rays.
+  // Broad fluke, long tapered body and a huge pectoral fin. The animal is
+  // pale against the storm, but countershading keeps it from becoming a blob.
   ctx.fillStyle = c[2];
   ctx.beginPath();
-  ctx.moveTo(-L * 0.4, 0);
-  ctx.lineTo(-L * 0.62, -H * 1.1);
-  ctx.lineTo(-L * 0.5, 0);
-  ctx.lineTo(-L * 0.62, H * 1.1);
+  ctx.moveTo(-L * 0.38, 0);
+  ctx.bezierCurveTo(-L * 0.5, -H * 0.42, -L * 0.6, -H * 0.9, -L * 0.66, -H * 1.08);
+  ctx.quadraticCurveTo(-L * 0.52, -H * 0.28, -L * 0.48, 0);
+  ctx.quadraticCurveTo(-L * 0.52, H * 0.3, -L * 0.66, H * 1.08);
+  ctx.bezierCurveTo(-L * 0.58, H * 0.72, -L * 0.48, H * 0.34, -L * 0.38, 0);
+  ctx.fill();
+  drawFinRays(ctx, -L * 0.4, 0, -L * 0.64, -H * 1.0, 5, 'rgba(220,238,255,0.34)');
+  drawFinRays(ctx, -L * 0.4, 0, -L * 0.64, H * 1.0, 5, 'rgba(220,238,255,0.34)');
+
+  // Small dorsal fin far back, as on a real whale.
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.28, -H * 0.38);
+  ctx.quadraticCurveTo(-L * 0.2, -H * 0.78, -L * 0.1, -H * 0.48);
   ctx.closePath();
   ctx.fill();
-  drawFinRays(ctx, -L * 0.42, 0, -L * 0.62, -H * 1.05, 4);
-  drawFinRays(ctx, -L * 0.42, 0, -L * 0.62, H * 1.05, 4);
-  // Huge body: countershaded, scaled, with throat grooves on the belly.
-  ctx.fillStyle = bodyGrad(ctx, c, -H * 0.6, H * 0.6);
+
+  ctx.fillStyle = bodyGrad(ctx, c, -H * 0.66, H * 0.7);
   ctx.beginPath();
-  ctx.ellipse(0, 0, L * 0.48, H * 0.6, 0, 0, Math.PI * 2);
+  ctx.moveTo(-L * 0.48, 0);
+  ctx.bezierCurveTo(-L * 0.34, -H * 0.52, -L * 0.02, -H * 0.7, L * 0.24, -H * 0.6);
+  ctx.bezierCurveTo(L * 0.43, -H * 0.52, L * 0.54, -H * 0.24, L * 0.54, 0);
+  ctx.bezierCurveTo(L * 0.54, H * 0.3, L * 0.4, H * 0.58, L * 0.16, H * 0.68);
+  ctx.bezierCurveTo(-L * 0.12, H * 0.76, -L * 0.36, H * 0.48, -L * 0.48, 0);
   ctx.fill();
-  drawScales(ctx, L, H, 0.08);
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
-  ctx.lineWidth = 1.6;
-  for (let i = 0; i < 4; i++) {
-    const gx = -L * 0.1 + i * L * 0.09;
+
+  // Throat pleats follow the jaw instead of floating as short ticks.
+  ctx.strokeStyle = 'rgba(35, 52, 78, 0.3)';
+  ctx.lineWidth = Math.max(2, L * 0.006);
+  for (let i = 0; i < 6; i++) {
+    const x = -L * 0.02 + i * L * 0.07;
     ctx.beginPath();
-    ctx.moveTo(gx, H * 0.18);
-    ctx.quadraticCurveTo(gx + L * 0.03, H * 0.42, gx, H * 0.55);
+    ctx.moveTo(x, H * 0.18);
+    ctx.quadraticCurveTo(x + L * 0.035, H * 0.44, x - L * 0.01, H * 0.64);
     ctx.stroke();
   }
-  // Pectoral fin with rays.
+  // Long pectoral fin with a pale leading edge.
   ctx.fillStyle = c[2];
   ctx.beginPath();
-  ctx.moveTo(-L * 0.05, H * 0.3);
-  ctx.lineTo(L * 0.15, H * 1.15);
-  ctx.lineTo(L * 0.28, H * 0.3);
+  ctx.moveTo(L * 0.02, H * 0.3);
+  ctx.bezierCurveTo(L * 0.08, H * 0.78, L * 0.16, H * 1.12, L * 0.28, H * 1.22);
+  ctx.bezierCurveTo(L * 0.28, H * 0.78, L * 0.24, H * 0.44, L * 0.18, H * 0.24);
   ctx.closePath();
   ctx.fill();
-  drawFinRays(ctx, L * 0.1, H * 0.32, L * 0.15, H * 1.1, 4);
-  // Mouth line.
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.4)';
-  ctx.lineWidth = 2;
+  drawFinRays(ctx, L * 0.1, H * 0.32, L * 0.26, H * 1.14, 5, 'rgba(220,238,255,0.36)');
+
+  // Jaw line, blowhole and eye.
+  ctx.strokeStyle = 'rgba(35,52,78,0.62)';
+  ctx.lineWidth = Math.max(2.5, L * 0.008);
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(L * 0.42, H * 0.08);
-  ctx.quadraticCurveTo(L * 0.5, H * 0.18, L * 0.44, H * 0.28);
+  ctx.moveTo(L * 0.18, H * 0.28);
+  ctx.quadraticCurveTo(L * 0.42, H * 0.3, L * 0.53, H * 0.12);
   ctx.stroke();
-  drawEye(ctx, L * 0.34, -H * 0.16, o, L);
+  ctx.beginPath();
+  ctx.ellipse(L * 0.34, -H * 0.52, L * 0.035, H * 0.07, -0.2, 0, Math.PI * 2);
+  ctx.stroke();
+  drawEye(ctx, L * 0.38, -H * 0.12, o, L);
   drawGlowDots(ctx, c, L, H, o);
 }
 
 function drawEye(ctx, x, y, o, L) {
   // A real fish eye: dark rim, amber iris ring, black pupil, one hard
   // moonlight highlight — no cartoon white ball.
-  const r = Math.max(3.5, (L || 100) * 0.052);
+  const r = Math.min(11, Math.max(3.5, (L || 100) * 0.027));
   ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
   ctx.beginPath();
   ctx.arc(x, y, r * 1.08, 0, Math.PI * 2);

@@ -26,7 +26,7 @@ export function createShadow(species, lureX, lureY, rng) {
     species,
     // Shadow starts off to one side and swims in.
     x: lureX + side * (260 + rng() * 160),
-    y: lureY + 30 + rng() * 60,
+    y: lureY + 76 + rng() * 54,
     targetX: lureX,
     targetY: lureY,
     phase: 'approach', // approach -> circle -> bite -> hooked | gone
@@ -44,7 +44,7 @@ export function updateShadow(shadow, dt, lureX, lureY) {
   shadow.wobble += dt * 3;
   if (shadow.phase === 'approach') {
     const dx = lureX - shadow.x;
-    const dy = lureY - shadow.y;
+    const dy = lureY + 88 - shadow.y;
     const d = Math.hypot(dx, dy) || 1;
     const step = Math.min(d, shadow.speed * dt);
     shadow.x += (dx / d) * step;
@@ -57,7 +57,7 @@ export function updateShadow(shadow, dt, lureX, lureY) {
   } else if (shadow.phase === 'circle') {
     shadow.circleAngle += dt * (shadow.species.behavior === 'darter' ? 2.4 : 1.2);
     shadow.x = lureX + Math.cos(shadow.circleAngle) * shadow.circleR;
-    shadow.y = lureY + Math.sin(shadow.circleAngle) * shadow.circleR * 0.45 + 18;
+    shadow.y = lureY + 88 + Math.sin(shadow.circleAngle) * shadow.circleR * 0.32;
   }
   return 'swimming';
 }

@@ -511,6 +511,7 @@ function render() {
     const scale = (state.fishScale || 1) * (d.fish.legendary ? 0.9 : 1);
     if (state.fishBreaking || d.landed) {
       drawFish(ctx, d.fish, state.fishPos.x, state.fishPos.y, scale, state.fishAngle, {
+        breaking: state.fishBreaking,
         glow: d.fish.family === 'Lanternfish' || d.fish.family === 'Deep Angler',
         glowDots: d.fish.family === 'Lanternfish',
         glowEye: d.fish.family === 'Deep Angler',
